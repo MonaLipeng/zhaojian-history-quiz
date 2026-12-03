@@ -20,7 +20,7 @@ function result() {
   const scores = profiles.map((_, i) => answers.filter(n => n === i).length);
   const winner = [...answers].reverse().find(i => scores[i] === Math.max(...scores));
   const [name, label, detail] = profiles[winner];
-  render('<article class="result"><p class="meta">' + title + '</p><h1 tabindex="-1">' + name + '</h1><blockquote>' + label + '</blockquote><p>' + detail + '</p></article><div class="actions"><button class="primary" data-action="start">重新测试</button><p class="meta">可截图分享结果卡</p></div>');
+  render('<article class="result"><p class="meta">' + title + '</p><h1 tabindex="-1">' + name + '</h1><blockquote>' + label + '</blockquote><p>' + detail + '</p><p class="brand-credit">小红书 · @模拟良品</p></article><div class="actions"><button class="primary" data-action="start">重新测试</button><p class="meta">可截图分享结果卡</p></div>');
 }
 view.addEventListener('click', event => {
   const button = event.target.closest('button');
