@@ -1,3 +1,18 @@
+const openChoice = -1;
+function optionButton(label, index, current) {
+  const style = index === openChoice ? ' class="open-choice"' : '';
+  return '<button' + style + ' data-choice="' + index + '" aria-pressed="' + (current === index) + '">' + label + '</button>';
+}
+function answerEvidence(examples) {
+  return '<section class="reading"><h2>从你的答案里看到的</h2><ul>' + examples.slice(0, 3).map(([prompt, answer]) =>
+    '<li>' + prompt + '<br><strong>你选了「' + answer + '」</strong></li>').join('') + '</ul></section>';
+}
+function openResult(count, minimum) {
+  const message = count === 0
+    ? '这些场景都需要看具体情况，或者题里真的没有你的做法。这个结果把判断留给你。'
+    : '有几题已经露出一点倾向，但还不够写成一份贴合你的报告。';
+  return '<h1 tabindex="-1">先保留一点未知</h1><p>' + message + '</p><p>至少选出 ' + minimum + ' 个贴近你的具体回答，就能生成解读。可重测，也可以留着这份开放结果。</p>';
+}
 const bank = `
 朋友临时取消周末活动，你会怎么安排？|顺手盘算下次怎么约更稳:0|约上另一个朋友照常出门:3|把空出的时间留给自己:6
 刚搬进新房，你先做什么？|画好布局再买东西:0|先把灯和喜欢的摆件安顿好:2|当天收拾出一个能正常生活的房间:5
@@ -55,14 +70,17 @@ const profiles = [
  ['韩信','将领 · 落地见效','务实、行动快','面对停滞，你倾向先拆出一件马上能做的事，用进展带动判断。','能把难以着手的大任务变成可执行的小步骤。','收藏夹里的教程，通常真的会被你用一次。','哪怕只能挪一步，你也要先让事情动起来。'],
  ['陶渊明','隐士 · 自守其节','自主、珍惜留白','你对什么值得占据时间有清晰判断，愿意按自己的节奏来。','能为长期投入保留精力与空间。','理想周末里，最要紧的安排是没安排。','把时间慢慢过，你才听得见自己喜欢什么。']
 ];
+const reflections = ["你经常能在热情最盛的时候，看见一句“应该没问题”里藏着的漏洞。最值得肯定的是，你的准备能给身边的人留出回旋余地。熟悉你的人可能不知道你预演了多少遍，只知道遇到变故，跟着你还有路可走。","有些时候，大家其实都知道大致要往哪走，只缺一个人把目标、分工和责任讲明白。你愿意占那个位置。你身上让人服气的地方，是在别人各执一词时，还能把注意力收回到大家真能共同完成的事。","你可能先听见对方语气里没说完的那半句。等一件事过去很久，你又能找到恰好的词，把当时的复杂讲明白。对有些人而言，被你认真听过一次，就少了一次向别人解释自己的辛苦。","有些人要把道理全部说清楚才会出手，你更快注意到眼前的人此刻需要什么。那顿陪吃的饭、那条帮忙确认的路线，就是你表达分量的方式。你也值得有人在你需要时主动走这一段。","你能给已经有些无趣的事情找到另一个入口。这种能力在别人还惦记原计划时格外明显。你看到的不是随时都有更好的路，而是路既然变了，眼前的东西也值得认真看一眼。","你更愿意让事情先发生一点。做出一份有人能点评的小样，比在脑中赢过所有反对意见更有价值。别人有时只看见你开始得快，真正难得的是你能从第一步里收集信息，再决定下一步。","你很早就能察觉，忙完一件事和被一件事耗尽之间隔着什么。能找到自己愿意长期坚持的份量，是你容易被忽略的本领。并非所有人都敢把一个下午完整地留给自己，而你也许知道那有多值。"];
 function score(answers) {
   const counts = profiles.map(() => 0);
   const chances = profiles.map(() => 0);
   bank.forEach(({options}, index) => {
     options.forEach(({trait}) => chances[trait]++);
-    counts[options[answers[index]].trait]++;
+    const selected = options[answers[index]];
+    if (selected) counts[selected.trait]++;
   });
   // Compare rates by cross multiplication. For ties, prefer more selections.
+  if (counts.every(count => count === 0)) return null;
   return counts.reduce((best, count, index) => {
     const difference = count * chances[best] - counts[best] * chances[index];
     return difference > 0 || (difference === 0 && count > counts[best]) ? index : best;
@@ -78,7 +96,7 @@ if (typeof document !== 'undefined') {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (Array.isArray(saved?.answers) && saved.answers.length <= bank.length &&
-        saved.answers.every((choice, index) => Number.isInteger(choice) && bank[index].options[choice]) &&
+        saved.answers.every((choice, index) => Number.isInteger(choice) && (choice === openChoice || bank[index].options[choice])) &&
         Number.isInteger(saved.position) && saved.position >= 0 && saved.position <= saved.answers.length) {
       answers = saved.answers;
       position = saved.position;
@@ -141,12 +159,22 @@ if (typeof document !== 'undefined') {
   }
   function question() {
     const {question, options} = bank[position];
-    const buttons = options.map(({label}, index) => '<button data-choice="' + index + '" aria-pressed="' + (answers[position] === index) + '">' + label + '</button>').join('');
+    const buttons = options.map(({label}, index) => optionButton(label, index, answers[position])).join('') + optionButton('要看具体情况／这些都不像我', openChoice, answers[position]);
     show('<p class="meta">第 ' + (position + 1) + ' / ' + bank.length + ' 题</p><progress aria-label="答题进度" value="' + (position + 1) + '" max="' + bank.length + '"></progress><h2 tabindex="-1">' + question + '</h2><div class="choices">' + buttons + '</div>' + (position ? '<button data-action="back">上一题</button>' : ''));
   }
   function result() {
-    const [name, role, traits, reason, strength, bonus, quote] = profiles[score(answers)];
-    show('<article class="result"><p class="meta">你的历史人物 · ' + role + '</p><h1 tabindex="-1">' + name + '</h1><blockquote>' + quote + '</blockquote><dl><dt>性格特点</dt><dd>' + traits + '</dd><dt>匹配理由</dt><dd>' + reason + '</dd><dt>隐藏优势</dt><dd>' + strength + '</dd><dt>趣味彩蛋</dt><dd>' + bonus + '</dd></dl><p class="brand-credit">小红书 · @模拟良品</p></article><div class="actions"><button class="primary" data-action="download">保存结果图片</button><button data-action="start">重新测试</button></div>');
+    const count = answers.filter(choice => choice !== openChoice).length;
+    const winner = score(answers);
+    if (count < 4) {
+      show(openResult(count, 4) + '<button class="primary" data-action="start">重新测试</button>');
+      return;
+    }
+    const examples = bank.flatMap(({question, options}, index) => {
+      const selected = options[answers[index]];
+      return selected?.trait === winner ? [[question, selected.label]] : [];
+    });
+    const [name, role, traits, reason, strength, bonus, quote] = profiles[winner];
+    show('<article class="result"><p class="meta">你的历史人物 · ' + role + '</p><h1 tabindex="-1">' + name + '</h1><blockquote>' + quote + '</blockquote><dl><dt>性格特点</dt><dd>' + traits + '</dd><dt>匹配理由</dt><dd>' + reason + '</dd><dt>隐藏优势</dt><dd>' + strength + '</dd><dt>趣味彩蛋</dt><dd>' + bonus + '</dd></dl><section class="reading"><h2>你容易低估的本事</h2><p>' + reflections[winner] + '</p></section>' + answerEvidence(examples) + '<p class="brand-credit">小红书 · @模拟良品</p></article><div class="actions"><button class="primary" data-action="download">保存结果图片</button><button data-action="start">重新测试</button></div>');
   }
   view.addEventListener('click', event => {
     const button = event.target.closest('button');
